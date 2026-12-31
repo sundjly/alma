@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Alma 项目架构与运行流程地图</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true">A</div>
+      <div>
+        <div class="brand-title">Alma 架构与运行流程地图</div>
+        <div class="brand-sub">
+          <span id="meta-version">0.4.3220</span> · commit <code id="meta-commit">6cfdd3ed5</code> · 核对时间 <span id="meta-time"></span>
+        </div>
+      </div>
+    </div>
+    <nav class="view-tabs" role="tablist" aria-label="视图切换">
+      <button class="view-tab active" data-view="map" role="tab" aria-selected="true">架构地图</button>
+      <button class="view-tab" data-view="objects" role="tab" aria-selected="false">业务对象</button>
+      <button class="view-tab" data-view="drift" role="tab" aria-selected="false">文档偏差 <span class="count-badge" id="drift-count"></span></button>
+      <button class="view-tab" data-view="unknowns" role="tab" aria-selected="false">未确认项 <span class="count-badge" id="unknown-count"></span></button>
+    </nav>
+    <div class="topbar-right">
+      <span class="live-pill" id="live-pill" title="点击查看本机实测证据">已核对本机运行态</span>
+      <button class="icon-btn" id="btn-help" title="操作说明与快捷键" aria-label="操作说明">?</button>
+      <button class="icon-btn" id="btn-theme" title="切换深色/浅色主题" aria-label="切换主题">◐</button>
+    </div>
+  </header>
+
+  <div class="controlbar" id="scenario-bar">
+    <div class="scenario-select-wrap">
+      <label for="scenario-select">场景演示</label>
+      <select id="scenario-select" aria-label="选择关键场景"></select>
+    </div>
+    <div class="step-controls" id="step-controls" hidden>
+      <button class="ctrl-btn" id="btn-prev" title="上一步 (←)">← 上一步</button>
+      <button class="ctrl-btn primary" id="btn-play" title="自动播放 / 暂停 (Space)">▶ 播放</button>
+      <button class="ctrl-btn" id="btn-next" title="下一步 (→)">下一步 →</button>
+      <span class="step-indicator" id="step-indicator">1 / 1</span>
+    </div>
+    <div class="bar-sep"></div>
+    <input type="search" id="search-input" class="search-input" placeholder="搜索模块、文件路径或职责… ( / )" aria-label="搜索模块" />
+    <select id="edge-label-mode" class="compact-select" aria-label="连线标签显示模式" title="连线标签显示模式">
+      <option value="smart">连线文字：智能</option>
+      <option value="all">连线文字：全部</option>
+      <option value="none">连线文字：仅悬停</option>
+    </select>
+    <div class="bar-spacer"></div>
+    <button class="text-btn" id="btn-expand-all">展开子模块</button>
+    <button class="text-btn" id="btn-toggle-all-text" title="在卡片上完整显示所有摘要文字，不截断">显示全部文字</button>
+    <button class="text-btn" id="btn-collapse-all">收起子模块</button>
+    <button class="text-btn" id="btn-reset-view">重置视图 (0)</button>
+  </div>
+
+  <!-- ==================== MAP VIEW ==================== -->
+  <main class="map-layout" id="view-map">
+    <aside class="left-rail" id="left-rail">
+      <div class="rail-section">
+        <div class="rail-title">图层与模块索引 <span class="muted" id="visible-count"></span></div>
+        <div class="layer-filters" id="layer-filters"></div>
+      </div>
+      <div class="rail-tree" id="module-tree"></div>
+      <div class="rail-footer">
+        <div class="legend-block">
+          <div class="legend-item"><span class="lg-dot fact"></span>已确认事实（代码/配置直接验证）</div>
+          <div class="legend-item"><span class="lg-dot inferred"></span>有依据的推断（运行时分支依赖条件）</div>
+          <div class="legend-item"><span class="lg-dot unknown"></span>尚未确认（静态代码无法定论）</div>
+        </div>
+      </div>
+    </aside>
+
+    <section class="canvas-area" id="canvas-area" aria-label="可缩放平移的架构画布">
+      <div class="canvas-hud" id="canvas-hud">
+        <div class="hud-layer-pills" id="layer-hud-pills"></div>
+      </div>
+      <div class="scenario-banner" id="scenario-banner" hidden>
+        <div class="sb-left">
+          <span class="sb-tag">演示中</span>
+          <strong id="sb-title"></strong>
+        </div>
+        <button class="sb-exit" id="btn-exit-scenario">退出演示，回到全景</button>
+      </div>
+
+      <div class="viewport" id="viewport">
+        <div class="world" id="world">
+          <svg class="edges-svg" id="edges-svg" width="2600" height="1400" aria-hidden="true">
+            <defs id="svg-defs"></defs>
+            <g id="edges-layer"></g>
+            <g id="edge-labels-layer"></g>
+          </svg>
+          <div class="nodes-layer" id="nodes-layer"></div>
+        </div>
+      </div>
+
+      <div class="edge-tooltip" id="edge-tooltip" hidden></div>
+
+      <div class="zoom-dock" aria-label="画布缩放控制">
+        <button class="zoom-btn" id="btn-zoom-out" title="缩小">−</button>
+        <button class="zoom-label" id="btn-zoom-fit" title="适配全图">100%</button>
+        <button class="zoom-btn" id="btn-zoom-in" title="放大">+</button>
+        <span class="zoom-sep"></span>
+        <button class="zoom-text-btn" id="btn-fit" title="适配全图 (F)">适配全图</button>
+        <button class="zoom-text-btn" id="btn-focus-active" title="聚焦当前步骤涉及的区域">聚焦当前步骤</button>
+      </div>
+
+      <div class="kind-legend">
+        <button class="kl-item" data-kind-filter="sync" title="点击高亮同步调用连线"><span class="kl-line sync"></span>同步调用</button>
+        <button class="kl-item" data-kind-filter="async" title="点击高亮异步任务/事件连线"><span class="kl-line async"></span>异步 / 事件</button>
+        <button class="kl-item" data-kind-filter="data" title="点击高亮数据读写连线"><span class="kl-line data"></span>数据流 / 持久化</button>
+        <button class="kl-item" data-kind-filter="ws" title="点击高亮 WebSocket 双向连线"><span class="kl-line ws"></span>WebSocket</button>
+      </div>
+    </section>
+
+    <aside class="right-panel" id="right-panel">
+      <div class="rp-tabs">
+        <button class="rp-tab" id="rp-tab-step" hidden>流程讲解</button>
+        <button class="rp-tab active" id="rp-tab-detail">模块详情</button>
+        <button class="rp-collapse" id="btn-rp-collapse" title="收起/展开右侧面板">›</button>
+      </div>
+      <div class="rp-body" id="rp-body"></div>
+    </aside>
+  </main>
+
+  <!-- ==================== OBJECTS VIEW ==================== -->
+  <main class="subview" id="view-objects" hidden>
+    <aside class="subview-list" id="object-list"></aside>
+    <section class="subview-detail" id="object-detail"></section>
+  </main>
+
+  <!-- ==================== DRIFT VIEW ==================== -->
+  <main class="subview single" id="view-drift" hidden>
+    <div class="page-wrap">
+      <h2>文档 / 代码注释 与 当前实现的差异</h2>
+      <p class="page-intro">原则：以当前真实代码和本机运行状态为准。下面 6 处是阅读 CLAUDE.md、README、sidecar / runner 注释时最容易被误导的地方，均已对照源码行号核实。</p>
+      <div id="drift-list" class="card-stack"></div>
+    </div>
+  </main>
+
+  <!-- ==================== UNKNOWNS VIEW ==================== -->
+  <main class="subview single" id="view-unknowns" hidden>
+    <div class="page-wrap">
+      <h2>尚未确认的部分 &amp; 需要的运行时证据</h2>
+      <p class="page-intro">以下内容无法只靠静态代码确定（取决于运行时环境变量、进程启动顺序或外部配置），本图不做臆测，并给出具体的核实方法。</p>
+      <div id="unknown-list" class="card-stack"></div>
+      <h2 class="mt-32">本机运行时实测快照（2026-12-31 10:45 采集）</h2>
+      <p class="page-intro">注意：本机快照只代表这台机器此刻的运行形态（后台 daemon 模式），不代表所有用户或开发环境的默认状态。</p>
+      <ul class="live-facts" id="live-facts-list"></ul>
+    </div>
+  </main>
+
+  <!-- Help modal -->
+  <div class="modal-backdrop" id="help-modal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <h3 id="help-title">怎么探索这张地图</h3>
+      <ul>
+        <li><strong>平移</strong>：拖拽画布空白处（或按住鼠标任意位置拖动）。</li>
+        <li><strong>缩放</strong>：鼠标滚轮（以指针为中心缩放），或右下角 − / + 按钮。</li>
+        <li><strong>看模块细节</strong>：单击任意节点，右侧展示职责、业务对象、代码定位（精确到行）。</li>
+        <li><strong>展开子模块</strong>：带 <code>+</code> 角标的节点（如桌面 App、Go 前门）可展开内部子模块；收起时子模块的连线自动汇聚到父节点。</li>
+        <li><strong>看连线含义</strong>：带箭头的线都有方向；鼠标悬停任意连线查看含义，右上角可切换「全部显示连线文字」。</li>
+        <li><strong>跑流程演示</strong>：顶部「场景演示」选 1 个场景 → 用「上一步 / 下一步」或键盘 <kbd>←</kbd> <kbd>→</kbd> 逐步走；<kbd>Space</kbd> 自动播放。</li>
+        <li><strong>快捷键</strong>：<kbd>/</kbd> 聚焦搜索，<kbd>F</kbd> 适配全图，<kbd>0</kbd> 重置视图，<kbd>Esc</kbd> 取消选中/关闭弹窗。</li>
+      </ul>
+      <div class="modal-actions">
+        <button class="ctrl-btn primary" id="btn-close-help">知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="architecture-data.js"></script>
+  <script src="scenarios-data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
