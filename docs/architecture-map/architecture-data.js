@@ -13,7 +13,9 @@ window.ARCH_DATA = {
       'GET http://127.0.0.1:23001/api/health 返回 { status: "ok", daemon: true, version: "0.4.3220", goVersion: "0.4.3220" }',
       'daemon.log 本次启动记录："Go routes: 1194"、"database migrated in Go (new=false); opened before Node"，以及多次 [GoLazy] Node also needed 按需唤醒',
       'herdr-core serve（PID 3389）正在运行；~/.local/state/herdr-core/default/default.sock 存在',
-      'SQLite（chat_threads.db）实测无 cron_jobs 表；Cron 实际读写 ~/.config/alma/cron/jobs.json 与 runs.json'
+      'SQLite（chat_threads.db）实测无 cron_jobs 表；Cron 实际读写 ~/.config/alma/cron/jobs.json 与 runs.json',
+      '【2026-12-31 18:30 运行实证更新】本机后台 daemon 已自动更新为 0.4.3226：Go alma-server PID 72204（17:43:05 启动，监听 23001），其子进程含 Node PID 72210、lark-cli PID 72416（飞书事件监听）、alma-input-monitor PID 72208 等；/api/server/node-wakes 当前 seq=1（本次启动仅 1 次唤醒，原因 boot: plugins enabled (hooks, tools)）',
+      '【2026-12-31 运行实证更新】原「未确认项」页的 5 项已全部通过生产日志（8 天 30.3MB）统计、SQLite 全库工具统计与 6 组隔离沙箱对照实验核实；详见顶部「运行实证」标签页。'
     ]
   },
 
@@ -934,30 +936,10 @@ window.ARCH_DATA = {
   ],
 
   unknowns: [
-    {
-      title: '纯 Node 开发模式 vs Go 前门模式的实际占比',
-      why: '静态代码确认了两条启动路径，但团队成员日常开发时 23001 端口上跑的到底是本机后台 daemon（Go）还是 `pnpm serve`（Node）取决于环境。',
-      evidence: '运行 `lsof -nP -iTCP:23001 -sTCP:LISTEN` 看进程路径是 go/alma-server 还是 node/bin/server.mjs；看启动日志有没有 “Go server on http://... Go routes:”。'
-    },
-    {
-      title: '特定 turn 在运行时走了「Go 本地 Native 工具」还是「回退 Node /turn/tool」',
-      why: 'execNative 的前置条件非常多（native.go:80-125：插件 hook、personal gate、远端 workspace、Bun 沙箱是否就绪、工具是否被标 Native 等），单看静态代码无法预知每次调用的分支。',
-      evidence: '抓后端 stdout 日志中 `[turns]`、`noteNodeWhy` 输出（或 daemon.log 中的 native why 统计），或在 tools 表/运行 trace 里看 tool 执行来源标记。'
-    },
-    {
-      title: 'Idle Driver（Node 完全不启动跑完一轮）的命中比例',
-      why: 'idleTurn 默认开启，但 idleBuild（server/idledrive.go:166 起）内部有大量不满足条件就交还 Node（`why != ""`）的检查，比如 QuickChat 特殊上下文、部分 lead、特定技能/记忆条件等。',
-      evidence: '查看 daemon.log 中 `[GoLazy] wake` / `idle turn` 的 reason 分布，以及 `GET /api/server/node-wakes` 的统计端点。'
-    },
-    {
-      title: 'IM 渠道里 Telegram / Discord / 微信在 Go 与 Node 间的实际归属（飞书已确认在 Go）',
-      why: 'Telegram、Discord、WeChat 都有部分 brain/owned 包在 Go，但不同功能块受 nodeChannel() 和各 G 系列开关约束，本机只验证了飞书 Bot 在 Go 运行。',
-      evidence: '查看 daemon.log 中对应渠道的启动日志、ps 查看子进程树，或读 telegrambridge/owned.go、discordbridge 的启动门控与 contract 测试。'
-    },
-    {
-      title: 'Bots / Lead / Legion / Swarm / Board 在 Go 与 Node 间的细粒度运行时分工',
-      why: '两套目录都有大量实现，Go 侧 idle 接管与事件 hook 条件分散在 g15x–g16x、lead_*、bot* 等几十个文件中，本次只核到模块级。',
-      evidence: '逐个运行域跑 server-go/contract 里对应的 ct_* 契约测试，并检查 settings 开启状态与 Node lazy 唤醒日志。'
-    }
+    { id: 'mode', title: '纯 Node 开发模式 vs Go 前门模式的实际占比', why: '已核实：本机 23001 为 Go 前门（1194 路由）；开发态 go run . 默认命中 bin/server.mjs 纯 Node，除非 23001 已有 daemon 被附着。', evidence: '详见顶部「运行实证」专题 1（含启动决策树与本机进程树）。' },
+    { id: 'tools', title: '单次工具调用到底在 Go 本地跑了还是回退到了 Node', why: '已核实：内置工具几乎全部在 Go 本地（8 天 /turn/tool 仅 1 次）；工具 hook 插件才会把内置工具推回 Node。', evidence: '详见顶部「运行实证」专题 2（含三级分流图、插件门控影响链与 6 组沙箱矩阵）。' },
+    { id: 'idle', title: 'Idle Driver（Node 完全不启动跑完一轮）的命中比例', why: '已核实：本机生产纯冷启动命中率 0%（80/80 次启动即被插件唤醒 Node）；零插件沙箱下 5/5 内置工具 turn 100% Node-less 完成。', evidence: '详见顶部「运行实证」专题 3（含三条路径图与交还条件漏斗）。' },
+    { id: 'channels', title: 'IM 渠道里 Telegram / Discord / 微信在 Go 与 Node 间的实际归属（含钉钉、Raft）', why: '已核实：各渠道默认均为 Go 主导传输与大脑，但群规则、部分媒体、模型菜单、QR 登录等特定点回 Node；本机仅飞书启用。', evidence: '详见顶部「运行实证」专题 4（含 7 渠道三层归属矩阵与流向图）。' },
+    { id: 'domains', title: 'Bots / Lead / Legion / Swarm / Board 在 Go 与 Node 间的细粒度运行时分工', why: '已核实：Bots 走内置 Thread/Personal turn，服务全在 Go；Lead/Legion/Swarm/Board 绑定 Go herdr 运行时、驱动外部编码 Agent，Node 仅留少量桥接回调。', evidence: '详见顶部「运行实证」专题 5（含双家族架构图与五域数据实测表）。' }
   ]
 };

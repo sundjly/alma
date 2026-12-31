@@ -1207,6 +1207,17 @@
     $('view-unknowns').hidden = v !== 'unknowns';
     // 子视图不需要右侧详情面板
     if (v !== 'map') stopPlay();
+    if (!state.scenarioId) {
+      try {
+        if (v === 'unknowns') {
+          if (location.hash.indexOf('view=unknowns') < 0) {
+            renderUnknownsView();
+          }
+        } else if (location.hash.indexOf('view=') >= 0) {
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+      } catch (_) {}
+    }
 
     if (v === 'map') {
       // 切回地图时重新计算一次布局与适配（避免首次宽高为 0）
@@ -1273,7 +1284,14 @@
     `).join('');
   }
 
-  function renderUnknownsView() {
+  function renderUnknownsView(topicId) {
+    if (window.AlmaAuditView && window.RUNTIME_AUDIT) {
+      $('unknown-count').textContent = window.RUNTIME_AUDIT.topics.length;
+      const c = $('unknown-list');
+      if (topicId !== undefined) window.AlmaAuditView.render(c, topicId);
+      else window.AlmaAuditView.renderDefault(c);
+      return;
+    }
     $('unknown-count').textContent = ARCH.unknowns.length;
     $('unknown-list').innerHTML = ARCH.unknowns.map((u, i) => `
       <div class="info-card">
@@ -1298,6 +1316,13 @@
 
   function initFromHash() {
     const h = location.hash || '';
+    if (h.includes('view=unknowns')) {
+      const m = h.match(/topic=([^&]+)/);
+      const topic = m ? decodeURIComponent(m[1]) : 'all';
+      switchTopView('unknowns');
+      renderUnknownsView(topic);
+      return;
+    }
     if (h.includes('scenario=')) {
       const m = h.match(/scenario=([^&]+)/);
       const sm = h.match(/step=(\d+)/);
@@ -1366,6 +1391,10 @@
           if (state.scenarioId !== id) startScenario(id);
           goStep(clamp(step, 0, sc.steps.length - 1), { noFocus: true });
         }
+      } else if (h.includes('view=unknowns')) {
+        if (state.view !== 'unknowns') switchTopView('unknowns');
+        const m = h.match(/topic=([^&]+)/);
+        renderUnknownsView(m ? decodeURIComponent(m[1]) : 'all');
       }
     });
 
